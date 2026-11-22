@@ -53,6 +53,9 @@
 
 namespace moveit_servo
 {
+/// Number of Cartesian task-space dimensions (3 linear + 3 angular).
+static constexpr int CARTESIAN_DOF = 6;
+
 struct PIDConfig
 {
   // Default values
@@ -72,6 +75,12 @@ struct RedundantDims
   bool x_rotation = false;
   bool y_rotation = false;
   bool z_rotation = false;
+
+  std::array<bool, CARTESIAN_DOF> toArray() const
+  {
+    return { x_translation, y_translation, z_translation,
+             x_rotation,    y_rotation,    z_rotation };
+  }
 };
 
 /**
@@ -251,7 +260,7 @@ private:
     const int num_joints,
     const Eigen::MatrixXd& J_metric,
     const std::vector<Eigen::MatrixXd>& dJ_metric_dqi,
-    const Eigen::Vector3d& u) const;
+    const Eigen::VectorXd& u) const;
   
   Eigen::VectorXd computeIsotropyGradient(
     const int num_joints,
@@ -323,7 +332,7 @@ private:
   StatusCode status_ = StatusCode::NO_WARNING;
 
   // True -> allow drift in this dimension. In the command frame. [x, y, z, roll, pitch, yaw]
-  std::array<bool, 6> redundant_dims_ = { { false, false, false, false, false, false } };
+  std::array<bool, CARTESIAN_DOF> redundant_dims_ = { { false, false, false, false, false, false } };
 };
 
 // using alias

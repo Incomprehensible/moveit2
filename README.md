@@ -164,7 +164,7 @@ Note that ADLS in RRMC mode is enabled by default.
 Control parameters, task redundancy masks, and objective weights are configured via `RRMCConfig`:
 
 ```cpp
-#include <moveit_servo/pose_tracking_thesis.h>
+#include <moveit_servo/pose_tracking_rrmc.h>
 
 moveit_servo::RRMCConfig config;
 
@@ -210,7 +210,7 @@ To disable gradients, set the corresponding weights to zero. To disable optimiza
 * 6-DoF RRMC mode:
 
 ```cpp
-#include <moveit_servo/pose_tracking_thesis.h>
+#include <moveit_servo/pose_tracking_rrmc.h>
 
 // 1. Initialize PoseTracking
 auto pose_tracker = std::make_shared<moveit_servo::PoseTracking>(
@@ -287,7 +287,7 @@ pose_tracker->overrideSceneCollisionThreshold(0.01);
 
 ## Notes
 
-The default `pose_tracking.cpp` implementation was modified to create this framework, and new files are named with `_thesis` suffix. The original `pose_tracking.cpp` implementation is still available in the repository for reference.
+The default `pose_tracking.cpp` implementation was extended to create this framework, available in `pose_tracking_rrmc.h` and `pose_tracking_rrmc.cpp` as the `pose_tracking_rrmc` library. The original `pose_tracking` library (`pose_tracking.cpp`) is still built alongside for full compatibility and reference.
 
 ## Future Work
 

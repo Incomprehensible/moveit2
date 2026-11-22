@@ -32,7 +32,7 @@
  *  POSSIBILITY OF SUCH DAMAGE.
  *********************************************************************/
 
-#include <moveit_servo/pose_tracking_thesis.h>
+#include <moveit_servo/pose_tracking_rrmc.h>
 #include <moveit_servo/servo_parameters.h>
 #include <moveit_servo/utilities.h>
 
@@ -124,12 +124,7 @@ PoseTracking::PoseTracking(const rclcpp::Node::SharedPtr& node, const ServoParam
 
 inline void PoseTracking::setRedundantDims(const RedundantDims& redundant_dims)
 {
-  redundant_dims_[0] = redundant_dims.x_translation;
-  redundant_dims_[1] = redundant_dims.y_translation;
-  redundant_dims_[2] = redundant_dims.z_translation;
-  redundant_dims_[3] = redundant_dims.x_rotation;
-  redundant_dims_[4] = redundant_dims.y_rotation;
-  redundant_dims_[5] = redundant_dims.z_rotation;
+  redundant_dims_ = redundant_dims.toArray();
 }
 
 void PoseTracking::setRRMCConfig(const RRMCConfig& rrmc_config)
@@ -397,7 +392,7 @@ void PoseTracking::removeTaskDimensions(Eigen::MatrixXd& matrix, Eigen::VectorXd
 {
   // i.e. take advantage of task redundancy.
   // Remove the Jacobian rows corresponding to True in the vector drift_dimensions
-  // Work backwards through the 6-vector so indices don't get out of order
+  // Work backwards through the CARTESIAN_DOF-vector so indices don't get out of order
   for (auto dimension = matrix.rows() - 1; dimension >= 0; --dimension)
   {
     if (redundant_dims_[dimension] && matrix.rows() > 1)
@@ -436,8 +431,8 @@ std::vector<Eigen::MatrixXd> PoseTracking::computeJacobianPartialDerivatives(
   {
     for (int j = 0; j < num_joints; ++j)
     {
-      // Get 6x1 column derivative from MoveIt
-      Eigen::Matrix<double, 6, 1> dJ_col = 
+      // Get column derivative from MoveIt
+      Eigen::Matrix<double, CARTESIAN_DOF, 1> dJ_col = 
           moveit::core::RobotState::getJacobianColumnPartialDerivative(J_full, j, i);
 
       // Extract active rows for joint i, column j
@@ -569,19 +564,23 @@ Eigen::VectorXd PoseTracking::computeDirectionalManipulabilityGradient(
     const int num_joints,
     const Eigen::MatrixXd& J_metric,
     const std::vector<Eigen::MatrixXd>& dJ_metric_dqi,
-    const Eigen::Vector3d& u) const
+    const Eigen::VectorXd& u) const
 {
+  const int num_rows = J_metric.rows();
+  if (num_rows == 0 || u.size() != num_rows)
+    return Eigen::VectorXd::Zero(num_joints);
+
   // Compute A = J_metric * J_metric^T with Tikhonov damping
   Eigen::MatrixXd A = J_metric * J_metric.transpose();
   const double epsilon = 1e-6;
-  A += epsilon * Eigen::MatrixXd::Identity(A.rows(), A.cols());
+  A += epsilon * Eigen::MatrixXd::Identity(num_rows, num_rows);
 
   // LDLT Factorization
   Eigen::LDLT<Eigen::MatrixXd> ldlt_solver(A);
   if (ldlt_solver.info() != Eigen::Success || !ldlt_solver.isPositive())
     return Eigen::VectorXd::Zero(num_joints);
 
-  //Precompute y = A^-1 * u 
+  // Precompute y = A^-1 * u 
   Eigen::VectorXd y = ldlt_solver.solve(u);
 
   // u^T * A^-1 * u = u^T * y
@@ -598,7 +597,7 @@ Eigen::VectorXd PoseTracking::computeDirectionalManipulabilityGradient(
   for (int i = 0; i < num_joints; ++i)
   {
     // dA_dqi = dJ * J^T + J * dJ^T
-    auto dJ_sliced_dqi = dJ_metric_dqi[i].topRows(3); // Assuming task_direction is 3D, take the top 3 rows
+    const Eigen::MatrixXd& dJ_sliced_dqi = dJ_metric_dqi[i];
     Eigen::MatrixXd dA_dqi = dJ_sliced_dqi * J_metric.transpose() + J_metric * dJ_sliced_dqi.transpose();
 
     // Evaluate quadform: y^T * dA_dqi * y
@@ -606,8 +605,6 @@ Eigen::VectorXd PoseTracking::computeDirectionalManipulabilityGradient(
 
     q_null(i) = scale_factor * quad_form;
   }
-
-  // RCLCPP_INFO_STREAM(LOGGER, "Directional manipulability gradient (magnitude): " << q_null.norm());
 
   // Hyperbolic tangent scaling
   double grad_norm = q_null.norm();
@@ -710,26 +707,29 @@ control_msgs::msg::JointJog::ConstSharedPtr PoseTracking::calculateOptimizedJoin
   }
 
   // Track active row indices before row deletion
-  for (size_t r = 0; r < 6; ++r)
+  for (size_t r = 0; r < CARTESIAN_DOF; ++r)
   {
     if (!redundant_dims_[r])
       active_rows.push_back(r);
   }
 
   const int num_rows = active_rows.size();
-  const bool nullspace_active = ((num_rows < 6) && (rrmc_config_.alpha > 0.0) && (rrmc_active_mask_ != 0));
+  const bool nullspace_active = ((num_rows < CARTESIAN_DOF) && (rrmc_config_.alpha > 0.0) && (rrmc_active_mask_ != 0));
 
   // RRMC
   current_state_ = planning_scene_monitor_->getStateMonitor()->getCurrentState();
   Eigen::MatrixXd J_full = current_state_->getJacobian(joint_model_group_);
-  Eigen::VectorXd v(6);
+  Eigen::VectorXd v(CARTESIAN_DOF);
   v << cmd.twist.linear.x,  cmd.twist.linear.y,  cmd.twist.linear.z,
            cmd.twist.angular.x, cmd.twist.angular.y, cmd.twist.angular.z;
 
   // Slice Jacobian and task vector according to dynamic task redundancy
   Eigen::MatrixXd J_sliced = J_full;
-  if (num_rows < 6)
+  if (num_rows < CARTESIAN_DOF)
     removeTaskDimensions(J_sliced, v);
+
+  assert(static_cast<int>(v.size()) == J_sliced.rows() &&
+         "Task vector v and J_sliced row count mismatch after dimension removal");
 
   Eigen::JacobiSVD<Eigen::MatrixXd> svd =
       Eigen::JacobiSVD<Eigen::MatrixXd>(J_sliced, Eigen::ComputeThinU | Eigen::ComputeThinV);
@@ -743,7 +743,8 @@ control_msgs::msg::JointJog::ConstSharedPtr PoseTracking::calculateOptimizedJoin
       double sigma = singular_values(i);
       if (sigma < rrmc_config_.min_singular_value) 
       {
-        // RCLCPP_INFO_STREAM(LOGGER, "Singular value " << sigma << " is below the minimum threshold of " << rrmc_config_.min_singular_value << ". Applying damping.");
+        RCLCPP_DEBUG_STREAM(LOGGER, "Singular value " << sigma << " is below the minimum threshold of "
+                                                      << rrmc_config_.min_singular_value << ". Applying damping.");
         // Smoothly turn on damping lambda^2 as sigma approaches 0
         double lambda_sq = (1.0 - std::pow(sigma / rrmc_config_.min_singular_value, 2)) * rrmc_config_.max_damping;
         inv_singular_values(i) = sigma / (sigma * sigma + lambda_sq);
@@ -769,7 +770,7 @@ control_msgs::msg::JointJog::ConstSharedPtr PoseTracking::calculateOptimizedJoin
                                                       servo_parameters_->leaving_singularity_threshold_multiplier,
                                                       *node_->get_clock(), current_state_, status_);
 
-  if (static_cast<int>(status_) >= 1) // DEBUG
+  if (static_cast<int>(status_) >= 1)
   {
     RCLCPP_WARN_STREAM_THROTTLE(LOGGER, *node_->get_clock(), LOG_THROTTLE_PERIOD, SERVO_STATUS_CODE_MAP.at(status_));
   }
@@ -800,14 +801,55 @@ control_msgs::msg::JointJog::ConstSharedPtr PoseTracking::calculateOptimizedJoin
     qnull += rrmc_config_.condition_number_w * computeIsotropyGradient(num_joints, J_metric, dJ_dqi_list);
   
   if (rrmc_active_mask_ & DIR_MANIPULABILITY) {
-    Eigen::Vector3d u = Eigen::Vector3d(
-      rrmc_config_.p(0) - command_frame_transform_.translation()(0),
-      rrmc_config_.p(1) - command_frame_transform_.translation()(1),
-      rrmc_config_.p(2) - command_frame_transform_.translation()(2)).normalized();
+    Eigen::Vector3d diff = rrmc_config_.p - command_frame_transform_.translation();
+    if (diff.norm() <= 1e-6)
+    {
+      RCLCPP_WARN_STREAM_THROTTLE(LOGGER, *node_->get_clock(), LOG_THROTTLE_PERIOD,
+        "DIR_MANIPULABILITY target p is at the command frame position — skipping.");
+    }
+    else
+    {
+      Eigen::Vector3d u_full = diff.normalized();
     
-    // Caution: only works now because active_rows always contain 3dof directional freedom
-    Eigen::MatrixXd J_dir = J_metric.topRows(3); // Use only the linear part of the Jacobian for directional manipulability
-    qnull += rrmc_config_.dir_manipulability_w * computeDirectionalManipulabilityGradient(num_joints, J_dir, dJ_dqi_list, u);
+      // Collect which rows of J_metric correspond to active linear (translation) axes (0, 1, 2)
+      std::vector<int> linear_indices;
+      for (size_t r = 0; r < active_rows.size(); ++r)
+      {
+        if (active_rows[r] < 3)
+          linear_indices.push_back(r);
+      }
+
+      if (linear_indices.empty())
+      {
+        RCLCPP_WARN_STREAM_THROTTLE(LOGGER, *node_->get_clock(), LOG_THROTTLE_PERIOD,
+          "DIR_MANIPULABILITY requested but no active linear task rows — skipping.");
+      }
+      else
+      {
+        const size_t num_linear = linear_indices.size();
+        Eigen::MatrixXd J_dir(num_linear, num_joints);
+        for (size_t r = 0; r < num_linear; ++r)
+          J_dir.row(r) = J_metric.row(linear_indices[r]);
+
+        // Slice partial derivatives for directional manipulability
+        std::vector<Eigen::MatrixXd> dJ_dir_dqi(num_joints, Eigen::MatrixXd(num_linear, num_joints));
+        for (int i = 0; i < num_joints; ++i)
+        {
+          for (size_t r = 0; r < num_linear; ++r)
+            dJ_dir_dqi[i].row(r) = dJ_dqi_list[i].row(linear_indices[r]);
+        }
+
+        // Extract matching components of direction vector u
+        Eigen::VectorXd u_active(num_linear);
+        for (size_t r = 0; r < num_linear; ++r)
+          u_active(r) = u_full(active_rows[linear_indices[r]]);
+        if (u_active.norm() > 1e-6)
+          u_active.normalize();
+
+        qnull += rrmc_config_.dir_manipulability_w *
+                 computeDirectionalManipulabilityGradient(num_joints, J_dir, dJ_dir_dqi, u_active);
+      }
+    }
   }
 
   if (rrmc_active_mask_ & JOINT_LIMITS)
@@ -815,9 +857,13 @@ control_msgs::msg::JointJog::ConstSharedPtr PoseTracking::calculateOptimizedJoin
   
   Eigen::VectorXd qdot_combined = qdot + rrmc_config_.alpha * (Pnull * qnull);
 
-  // RCLCPP_INFO_STREAM_THROTTLE(LOGGER, *node_->get_clock(), LOG_THROTTLE_PERIOD, "qdot magnitude: " << qdot.norm() << ", qnull magnitude: " << qnull.norm() << ", alpha * (Pnull * qnull) magnitude: " << (rrmc_config_.alpha * (Pnull * qnull)).norm() << ", combined magnitude: " << qdot_combined.norm()); // DEBUG
+  RCLCPP_DEBUG_STREAM_THROTTLE(LOGGER, *node_->get_clock(), LOG_THROTTLE_PERIOD,
+    "qdot norm: " << qdot.norm() << ", qnull norm: " << qnull.norm()
+    << ", alpha * (Pnull * qnull) norm: " << (rrmc_config_.alpha * (Pnull * qnull)).norm()
+    << ", combined norm: " << qdot_combined.norm());
 
-  // RCLCPP_INFO_STREAM_THROTTLE(LOGGER, *node_->get_clock(), LOG_THROTTLE_PERIOD, "RESIDUAL: " << (J_sliced * Pnull * qnull).norm()); // DEBUG
+  RCLCPP_DEBUG_STREAM_THROTTLE(LOGGER, *node_->get_clock(), LOG_THROTTLE_PERIOD,
+    "RESIDUAL: " << (J_sliced * Pnull * qnull).norm());
 
   if (rrmc_config_.enable_joint_velocity_clamping)
   {
@@ -843,38 +889,7 @@ control_msgs::msg::JointJog::ConstSharedPtr PoseTracking::calculateOptimizedJoin
 control_msgs::msg::JointJog::ConstSharedPtr PoseTracking::calculateJointCommand(
     const geometry_msgs::msg::TwistStamped& cmd)
 {
-   // use the shared pool to create a message more efficiently
-  auto msg = moveit::util::make_shared_from_pool<control_msgs::msg::JointJog>();
-
-  // assert that cmd.header.frame_id == servo_parameters_->planning_frame
-  assert(cmd.header.frame_id == servo_parameters_->planning_frame);
-
-  // RRMC
-  current_state_ = planning_scene_monitor_->getStateMonitor()->getCurrentState();
-  Eigen::MatrixXd jacobian = current_state_->getJacobian(joint_model_group_);
-  Eigen::VectorXd v(6);
-  v << cmd.twist.linear.x,  cmd.twist.linear.y,  cmd.twist.linear.z,
-           cmd.twist.angular.x, cmd.twist.angular.y, cmd.twist.angular.z;
-  removeTaskDimensions(jacobian, v);
-
-  Eigen::JacobiSVD<Eigen::MatrixXd> svd =
-      Eigen::JacobiSVD<Eigen::MatrixXd>(jacobian, Eigen::ComputeThinU | Eigen::ComputeThinV);
-  Eigen::MatrixXd matrix_s = svd.singularValues().asDiagonal();
-  Eigen::MatrixXd pseudo_inverse = svd.matrixV() * matrix_s.inverse() * svd.matrixU().transpose();
-
-  Eigen::VectorXd joint_velocities = pseudo_inverse * v;
-
-  joint_velocities *= velocityScalingFactorForSingularity(joint_model_group_, v, svd, pseudo_inverse,
-                                                      servo_parameters_->hard_stop_singularity_threshold,
-                                                      servo_parameters_->lower_singularity_threshold,
-                                                      servo_parameters_->leaving_singularity_threshold_multiplier,
-                                                      *node_->get_clock(), current_state_, status_);
-
-  msg->header.stamp = node_->now();
-  msg->joint_names = joint_model_group_->getActiveJointModelNames();
-  msg->velocities.assign(joint_velocities.data(), joint_velocities.data() + joint_velocities.size());
-
-  return msg;
+  return calculateOptimizedJointCommand(cmd);
 }
 
 void PoseTracking::stopMotion()
