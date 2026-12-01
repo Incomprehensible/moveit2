@@ -994,13 +994,13 @@ pose_tracker-&gt;<span class="fn">setControlMode</span>(<span class="ty">moveit_
             <th scope="row">Controller configuration</th>
             <td id="wandering-cn-config">
               <strong>RRMC with condition number optimization and joint-limit avoidance</strong>
-              <p>Projects the inverse condition number gradient and joint-limit avoidance into the null space.</p>
+              <p>Projects the inverse condition number gradient and joint-limit avoidance into the null space. Rotational DoFs are free.</p>
               <!-- <strong>Pure RRMC with task-space relaxation</strong>
               <p>Tracks the active Cartesian task with a reduced Jacobian; relaxed dimensions expose null-space freedom, but no secondary-objective term is injected.</p> -->
             </td>
             <td id="wandering-utility-config">
               <strong>RRMC with full secondary-objective utility</strong>
-              <p>Projects weighted joint-space gradients into the null space to optimize global manipulability and inverse condition number (kinematic isotropy), while avoiding joint limits and maintaining the active task.</p>
+              <p>Projects weighted joint-space gradients into the null space to optimize global manipulability and inverse condition number (kinematic isotropy), while avoiding joint limits and maintaining the active task. Rotational DoFs are free.</p>
             </td>
             <td id="wandering-default-config">
               <strong>Default MoveIt 2 Servo Cartesian mode</strong>
@@ -1049,16 +1049,16 @@ pose_tracker-&gt;<span class="fn">setControlMode</span>(<span class="ty">moveit_
             <th scope="row">Controller configuration</th>
             <td id="delivery-cn-config">
               <strong>RRMC with condition number optimization and joint-limit avoidance</strong>
-              <p>Projects the inverse condition number gradient and joint-limit avoidance into the null space.</p>
+              <p>Projects the inverse condition number gradient and joint-limit avoidance into the null space. Rotational z-axis DoF is free.</p>
               <!-- <p>Tracks the active Cartesian task with a reduced Jacobian; relaxed dimensions expose null-space freedom, but no secondary-objective term is injected.</p> -->
             </td>
             <td id="delivery-utility-config">
               <strong>RRMC with full secondary-objective utility</strong>
-              <p>Projects weighted gradients for global manipulability and inverse condition number (kinematic isotropy) into the null space, alongside joint-limit avoidance.</p>
+              <p>Projects weighted gradients for global manipulability and inverse condition number (kinematic isotropy) into the null space, alongside joint-limit avoidance. Rotational z-axis DoF is free.</p>
             </td>
             <td id="delivery-directional-config">
               <strong>RRMC with goal-directional manipulability and joint-limit avoidance</strong>
-              <p>Projects the goal-directional manipulability gradient and joint-limit avoidance into the null space; global manipulability and condition-number objectives are not included.</p>
+              <p>Projects the goal-directional manipulability gradient and joint-limit avoidance into the null space; global manipulability and condition-number objectives are not included. Rotational z-axis DoF is free.</p>
             </td>
             <td id="delivery-default-config">
               <strong>Default MoveIt 2 Servo Cartesian mode</strong>
@@ -1073,7 +1073,7 @@ pose_tracker-&gt;<span class="fn">setControlMode</span>(<span class="ty">moveit_
     <p>
       Each plot shows metrics evaluated along a trajectory, with the same stacked layout:
       combined utility (top), translational manipulability (middle), and inverse condition
-      number (bottom). Click a plot to open the full-size file.
+      number (bottom). Pure RRMC and full objective RRMC utilize redundant rotational DoFs. Click a plot to open the full-size file.
     </p>
 
     <div class="result-plots">
