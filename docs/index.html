@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Null-Space Optimized RRMC for MoveIt 2 Servo</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <!-- MathJax for LaTeX rendering -->
+  <script>
+    MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js" async></script>
+
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --clr-bg:        #0d1117;
+      --clr-surface:   #161b22;
+      --clr-border:    #30363d;
+      --clr-text:      #e6edf3;
+      --clr-muted:     #8b949e;
+      --clr-accent:    #2f81f7;
+      --clr-accent2:   #3fb950;
+      --clr-warn:      #d29922;
+      --clr-code-bg:   #1f2937;
+      --radius:        8px;
+      --shadow:        0 4px 24px rgba(0,0,0,.45);
+      --max-w:         900px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--clr-bg);
+      color: var(--clr-text);
+      line-height: 1.7;
+      font-size: 16px;
+    }
+
+    /* ── Top bar ─────────────────────────────────────────────── */
+    header {
+      background: linear-gradient(135deg, #0d1117 0%, #161b22 60%, #1a2332 100%);
+      border-bottom: 1px solid var(--clr-border);
+      padding: 72px 24px 60px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    header::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 0%, rgba(47,129,247,.12) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 28px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+    }
+
+    .badge-blue  { background: rgba(47,129,247,.18); color: #79c0ff; border: 1px solid rgba(47,129,247,.35); }
+    .badge-green { background: rgba(63,185,80,.15);  color: #56d364; border: 1px solid rgba(63,185,80,.30); }
+    .badge-amber { background: rgba(210,153,34,.15); color: #e3b341; border: 1px solid rgba(210,153,34,.30); }
+
+    h1 {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 700;
+      line-height: 1.2;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, #e6edf3 30%, #79c0ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      font-size: 1.05rem;
+      color: var(--clr-muted);
+      max-width: 680px;
+      margin: 0 auto 24px;
+    }
+
+    .meta {
+      font-size: 0.85rem;
+      color: var(--clr-muted);
+    }
+
+    .meta a { color: var(--clr-accent); text-decoration: none; }
+    .meta a:hover { text-decoration: underline; }
+
+    /* ── Nav ─────────────────────────────────────────────────── */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(13,17,23,.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--clr-border);
+      padding: 0 24px;
+    }
+
+    nav ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
+      list-style: none;
+      max-width: var(--max-w);
+      margin: 0 auto;
+    }
+
+    nav a {
+      display: block;
+      padding: 14px 16px;
+      color: var(--clr-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: color .2s;
+      border-bottom: 2px solid transparent;
+    }
+
+    nav a:hover { color: var(--clr-text); border-bottom-color: var(--clr-accent); }
+
+    /* ── Main layout ─────────────────────────────────────────── */
+    main {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 56px 24px 80px;
+    }
+
+    section { margin-bottom: 72px; }
+
+    h2 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--clr-border);
+      color: var(--clr-text);
+    }
+
+    h3 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin: 28px 0 10px;
+      color: #cdd9e5;
+    }
+
+    p { margin-bottom: 14px; color: #cdd9e5; }
+
+    a { color: var(--clr-accent); }
+
+    /* ── Cards ───────────────────────────────────────────────── */
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      transition: border-color .2s, transform .15s;
+    }
+
+    .card:hover { border-color: var(--clr-accent); transform: translateY(-2px); }
+
+    .card-icon { font-size: 1.6rem; margin-bottom: 10px; }
+    .card h3  { margin-top: 0; font-size: 0.95rem; color: var(--clr-text); }
+    .card p   { font-size: 0.875rem; color: var(--clr-muted); margin: 0; }
+
+    /* ── Formula box ─────────────────────────────────────────── */
+    .formula-box {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-left: 3px solid var(--clr-accent);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      margin: 20px 0;
+      overflow-x: auto;
+    }
+
+    .formula-box p { margin-bottom: 6px; font-size: 0.9rem; }
+
+    /* ── Code blocks ─────────────────────────────────────────── */
+    pre {
+      background: var(--clr-code-bg);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      overflow-x: auto;
+      margin: 16px 0;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      background: rgba(110,118,129,.2);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    pre code { background: none; padding: 0; font-size: inherit; }
+
+    /* Syntax highlight colours (minimal) */
+    .kw  { color: #ff7b72; }
+    .ty  { color: #79c0ff; }
+    .cm  { color: #8b949e; font-style: italic; }
+    .str { color: #a5d6ff; }
+    .nm  { color: #ffa657; }
+    .fn  { color: #d2a8ff; }
+
+    /* ── Tabs (usage examples) ───────────────────────────────── */
+    .tab-container { margin-top: 20px; }
+
+    .tab-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: -1px;
+    }
+
+    .tab-btn {
+      padding: 8px 18px;
+      font-size: 13px;
+      font-family: 'Inter', sans-serif;
+      font-weight: 500;
+      cursor: pointer;
+      background: var(--clr-bg);
+      color: var(--clr-muted);
+      border: 1px solid var(--clr-border);
+      border-bottom: none;
+      border-radius: 6px 6px 0 0;
+      transition: color .15s, background .15s;
+    }
+
+    .tab-btn.active {
+      background: var(--clr-surface);
+      color: var(--clr-text);
+      border-color: var(--clr-border);
+    }
+
+    .tab-panel {
+      display: none;
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: 0 var(--radius) var(--radius) var(--radius);
+    }
+
+    .tab-panel.active { display: block; }
+    .tab-panel pre   { border: none; border-radius: 0 var(--radius) var(--radius) var(--radius); margin: 0; }
+
+    /* ── Param table ─────────────────────────────────────────── */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+      margin: 16px 0;
+    }
+
+    th {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      padding: 10px 14px;
+      text-align: left;
+      font-weight: 600;
+      color: var(--clr-muted);
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: .6px;
+    }
+
+    td {
+      border: 1px solid var(--clr-border);
+      padding: 10px 14px;
+      vertical-align: top;
+      color: #cdd9e5;
+    }
+
+    tr:hover td { background: rgba(255,255,255,.025); }
+
+    /* ── Callout ─────────────────────────────────────────────── */
+    .callout {
+      display: flex;
+      gap: 14px;
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin: 20px 0;
+      border: 1px solid;
+    }
+
+    .callout-icon { font-size: 1.3rem; flex-shrink: 0; }
+
+    .callout.note   { background: rgba(47,129,247,.08);  border-color: rgba(47,129,247,.30);  }
+    .callout.tip    { background: rgba(63,185,80,.08);   border-color: rgba(63,185,80,.30);   }
+    .callout.warn   { background: rgba(210,153,34,.08);  border-color: rgba(210,153,34,.30);  }
+
+    .callout p { margin: 0; font-size: 0.9rem; }
+
+    .gif-table-wrap {
+      width: min(1100px, calc(100vw - 48px));
+      margin-left: 50%;
+      transform: translateX(-50%);
+      overflow-x: auto;
+    }
+
+    .gif-table-wrap--wide {
+      width: min(1250px, calc(100vw - 48px));
+    }
+
+    .gif-table {
+      min-width: 1000px;
+      table-layout: fixed;
+    }
+
+    .gif-table--wide { min-width: 1100px; }
+
+    .gif-table th[scope="row"] {
+      width: 150px;
+      color: var(--clr-text);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: normal;
+      text-transform: none;
+    }
+
+    .gif-table th[scope="row"] strong {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .gif-table th[scope="row"] p {
+      margin: 6px 0 0;
+      color: var(--clr-muted);
+      font-size: 0.8rem;
+      font-weight: 400;
+    }
+
+    .gif-table .gif-link {
+      display: block;
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 1;
+      margin: 0 auto;
+      overflow: hidden;
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius);
+      background: #000;
+    }
+
+    .gif-table .gif-link img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .result-plots {
+      display: grid;
+      gap: 18px;
+      width: min(1100px, calc(100vw - 48px));
+      margin-left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .result-plot {
+      margin: 0;
+      padding: 18px;
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius);
+    }
+
+    .result-plot figcaption {
+      margin-bottom: 12px;
+      color: var(--clr-text);
+      font-weight: 600;
+    }
+
+    .result-plot a { display: block; }
+
+    .result-plot img {
+      display: block;
+      width: 75%;
+      height: auto;
+      margin: 0 auto;
+      border-radius: 4px;
+    }
+
+    /* ── Pipeline flow ───────────────────────────────────────── */
+    .pipeline {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0;
+      margin: 24px 0;
+      justify-content: center;
+    }
+
+    .pipe-step {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      text-align: center;
+      min-width: 120px;
+      flex: 1;
+      max-width: 160px;
+    }
+
+    .pipe-step .step-num {
+      display: inline-block;
+      width: 22px;
+      height: 22px;
+      background: var(--clr-accent);
+      color: #fff;
+      border-radius: 50%;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 22px;
+      margin-bottom: 6px;
+    }
+
+    .pipe-step p { font-size: 12px; color: var(--clr-muted); margin: 0; }
+    .pipe-step strong { font-size: 13px; display: block; }
+
+    .pipe-arrow {
+      color: var(--clr-muted);
+      font-size: 1.4rem;
+      padding: 0 4px;
+      flex-shrink: 0;
+    }
+
+    /* ── Footer ──────────────────────────────────────────────── */
+    footer {
+      border-top: 1px solid var(--clr-border);
+      padding: 32px 24px;
+      text-align: center;
+      color: var(--clr-muted);
+      font-size: 13px;
+    }
+
+    footer a { color: var(--clr-accent); text-decoration: none; }
+
+    /* ── Responsive ──────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      .pipe-arrow { display: none; }
+      .pipe-step  { max-width: 100%; }
+      nav a       { font-size: 12px; padding: 12px 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════════════
+     HEADER
+══════════════════════════════════════════════════════════════════ -->
+<header>
+  <div class="badge-row">
+    <span class="badge badge-blue">ROS 2 Humble</span>
+    <span class="badge badge-green">MoveIt 2 Servo</span>
+    <span class="badge badge-amber">Bachelor's Thesis</span>
+    <span class="badge badge-blue">6-DoF Manipulator</span>
+    <span class="badge badge-green">Validated on UR7e</span>
+  </div>
+
+  <h1>Task-Redundancy-Aware RRMC<br/>with Null-Space Utility Optimization</h1>
+
+  <p class="subtitle">
+    An extended MoveIt&nbsp;2 Servo pose tracking framework for real-time
+    joint-space null-space optimization on 6-DoF robotic manipulators,
+    featuring adaptive damped least-squares singularity avoidance.
+  </p>
+
+  <p class="meta">
+    By <strong>Nadezhda Varzonova</strong> &nbsp;·&nbsp;
+    Branch <code>humble_optim_rrmc_dls</code> of
+    <a href="https://github.com/ros-planning/moveit2" target="_blank">moveit2</a>
+    &nbsp;·&nbsp; ROS 2 Humble / Ubuntu 22.04
+  </p>
+</header>
+
+<!-- ══════════════════════════════════════════════════════════════
+     STICKY NAV
+══════════════════════════════════════════════════════════════════ -->
+<nav>
+  <ul>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#math">Math</a></li>
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#config">Configuration</a></li>
+    <li><a href="#usage">Usage</a></li>
+    <li><a href="#validation">Validation</a></li>
+    <li><a href="#future">Future Work</a></li>
+  </ul>
+</nav>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MAIN CONTENT
+══════════════════════════════════════════════════════════════════ -->
+<main>
+
+  <!-- ── Overview ──────────────────────────────────────────── -->
+  <section id="overview">
+    <h2>Overview</h2>
+
+    <p>
+      This project extends the <strong>MoveIt&nbsp;2 Servo</strong> <code>humble</code> branch with a
+      <em>Resolved-Rate Motion Control (RRMC)</em> pose tracking framework that exploits
+      <strong>functional task redundancy</strong> on standard 6-DoF manipulators.
+    </p>
+
+    <p>
+      By dynamically relaxing unconstrained Cartesian task dimensions at runtime (e.g., orientation
+      around the tool axis for axis-symmetric grasps), the controller exposes instantaneous
+      null-space degrees of freedom. These are used to pursue secondary joint-space objectives
+      — such as maximising manipulability, minimising condition number, or avoiding joint limits —
+      <em>without compromising the active Cartesian tracking requirement</em>.
+    </p>
+
+    <div class="callout note">
+      <span class="callout-icon">🎓</span>
+      <p>
+        Developed as part of a Bachelor's thesis investigating dynamic task-space redundancy,
+        real-time null-space posture optimization, and singularity avoidance in MoveIt&nbsp;2.
+        The framework is designed to be <strong>modular, extensible, and real-time capable</strong>.
+      </p>
+    </div>
+
+    <p>
+      Compared to the stock <code>humble</code> implementation, which issues Cartesian velocity
+      commands and can become stuck in poorly-conditioned configurations, this RRMC controller
+      maintains <strong>smooth, stable tracking</strong> all the way through near-singular poses.
+    </p>
+  </section>
+
+  <!-- ── Features ──────────────────────────────────────────── -->
+  <section id="features">
+    <h2>Key Features</h2>
+
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">🔀</div>
+        <h3>Dynamic Task Redundancy</h3>
+        <p>Relaxes 1–3 Cartesian dimensions at runtime (translation or rotation) to expose null-space DoFs on any 6-DoF arm.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">📐</div>
+        <h3>Manipulability Maximisation</h3>
+        <p>Analytical gradient of Yoshikawa's measure (or log&nbsp;m) using fast LDLT matrix contraction.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">📏</div>
+        <h3>Kinematic Isotropy</h3>
+        <p>Analytical SVD gradient of inverse condition number (1/κ) via the quotient rule — a reliable early singularity indicator.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🎯</div>
+        <h3>Directional Manipulability</h3>
+        <p>Expands the velocity ellipsoid along a user-defined Cartesian direction <strong>u</strong> for task-aligned dexterity.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🛑</div>
+        <h3>Joint Limit Avoidance</h3>
+        <p>Piecewise quadratic repulsion barrier activates within a configurable buffer fraction of physical joint limits.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">📉</div>
+        <h3>Adaptive DLS (ADLS)</h3>
+        <p>Smooth algebraic singular-value damping below a threshold σ<sub>min</sub>, scaling up to λ²<sub>max</sub>.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">⚡</div>
+        <h3>Efficient Hessian Computation</h3>
+        <p>Partial derivatives ∂J/∂q<sub>i</sub> precomputed once per cycle; lazily evaluated via active-objective bitmasks. Ported from MoveIt <em>jazzy</em>.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">⚖️</div>
+        <h3>Direction-Preserving Clamping</h3>
+        <p>Uniform joint velocity scaling prevents actuator saturation while preserving end-effector path direction.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Math ──────────────────────────────────────────────── -->
+  <section id="math">
+    <h2>Mathematical Formulation</h2>
+
+    <p>
+      For a 6-DoF manipulator, relaxing $6 - m$ Cartesian dimensions yields an active task Jacobian
+      $\mathbf{J} \in \mathbb{R}^{m \times 6}$ with $m &lt; 6$. The joint velocity command is:
+    </p>
+
+    <div class="formula-box">
+      $$\dot{\mathbf{q}} = \mathbf{J}^{*} \mathbf{v} + \alpha\, \mathbf{P}_{\text{null}}\, \mathbf{q}_{\text{null}}$$
+      <p>where:</p>
+      <p>$\mathbf{J}^{*}$: SVD-based pseudoinverse (standard or adaptively damped via ADLS)</p>
+      <p>$\mathbf{P}_{\text{null}} = \mathbf{I}_6 - \mathbf{J}^{\dagger}\mathbf{J}$: Orthogonal null-space projector of rank $6 - m$</p>
+      <p>$\alpha$: Global null-space injection gain</p>
+      <p>$\mathbf{q}_{\text{null}} = w_m\nabla h_m + w_c\nabla h_c + w_d\nabla h_d + w_l\nabla h_l$: Weighted gradient sum</p>
+    </div>
+
+    <p>
+      Gradients are normalised with hyperbolic-tangent scaling ($\tanh(\|\nabla h\|)$) to ensure
+      numerical balance across heterogeneous metrics.
+    </p>
+
+    <h3>Adaptive Damped Least Squares (ADLS)</h3>
+
+    <p>
+      When ADLS is enabled, singular values $\sigma_i$ below the threshold $\sigma_{\min}$ are
+      replaced by their damped counterparts:
+    </p>
+
+    <div class="formula-box">
+      $$\sigma_i^* = \frac{\sigma_i}{\sigma_i^2 + \lambda^2},
+        \quad \text{where} \quad
+        \lambda^2 = \left(1 - \left(\frac{\sigma_i}{\sigma_{\min}}\right)^{\!2}\right)\lambda_{\max}^2$$
+    </div>
+
+    <h3>Secondary Objective Gradients</h3>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Objective $h$</th>
+          <th>Measure</th>
+          <th>Gradient Method</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Manipulability $h_m$</td>
+          <td>Yoshikawa: $\sqrt{\det(\mathbf{J}\mathbf{J}^\top)}$</td>
+          <td>Analytical, LDLT contraction</td>
+        </tr>
+        <tr>
+          <td>Condition number $h_c$</td>
+          <td>$1/\kappa(\mathbf{J}) = \sigma_{\min}/\sigma_{\max}$</td>
+          <td>Analytical SVD gradient via quotient rule</td>
+        </tr>
+        <tr>
+          <td>Directional manipulability $h_d$</td>
+          <td>$\mathbf{u}^\top \mathbf{J}\mathbf{J}^\top \mathbf{u}$</td>
+          <td>Analytical, task-aligned ellipsoid</td>
+        </tr>
+        <tr>
+          <td>Joint limit avoidance $h_l$</td>
+          <td>Piecewise quadratic barrier</td>
+          <td>Per-joint buffer fraction</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ── Architecture ──────────────────────────────────────── -->
+  <section id="architecture">
+    <h2>Architecture</h2>
+
+    <p>
+      The framework is implemented as dedicated files (<code>pose_tracking_rrmc.h/.cpp</code>) alongside
+      the original <code>pose_tracking.cpp</code>, keeping upstream code intact. Key modifications
+      were also made to <code>servo_calcs.h</code>, <code>robot_state.h/.cpp</code>, and
+      <code>collision_check.cpp</code> to expose Jacobian partial-derivative computation and
+      collision threshold overriding.
+    </p>
+
+    <h3>Control Pipeline</h3>
+
+    <div class="pipeline">
+      <div class="pipe-step">
+        <span class="step-num">1</span>
+        <strong>Pose Error</strong>
+        <p>PID on<br/>Cartesian error</p>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <span class="step-num">2</span>
+        <strong>Task Slice</strong>
+        <p>Select active<br/>dimensions (m)</p>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <span class="step-num">3</span>
+        <strong>ADLS Pseudo-inv</strong>
+        <p>SVD + damping<br/>J* ← J†</p>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <span class="step-num">4</span>
+        <strong>Null-Space</strong>
+        <p>Project weighted<br/>gradients</p>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-step">
+        <span class="step-num">5</span>
+        <strong>Clamp &amp; Publish</strong>
+        <p>Uniform velocity<br/>scaling → joints</p>
+      </div>
+    </div>
+
+    <h3>Modified Files</h3>
+
+    <table>
+      <thead>
+        <tr><th>File</th><th>Change</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>moveit_servo/include/moveit_servo/pose_tracking_rrmc.h</code></td>
+          <td><em>New.</em> Declares <code>RRMCConfig</code>, <code>RedundantDims</code>, <code>NullSpaceFlags</code> bitmask, and extended <code>PoseTracking</code> class.</td>
+        </tr>
+        <tr>
+          <td><code>moveit_servo/src/pose_tracking_rrmc.cpp</code></td>
+          <td><em>New.</em> RRMC implementation with ADLS, null-space projection, and all secondary objective gradients.</td>
+        </tr>
+        <tr>
+          <td><code>moveit_servo/include/moveit_servo/servo_calcs.h</code></td>
+          <td>Exposes Jacobian partial-derivative accessor needed for gradient computation.</td>
+        </tr>
+        <tr>
+          <td><code>moveit_servo/src/collision_check.cpp</code></td>
+          <td>Adds runtime collision threshold override helper.</td>
+        </tr>
+        <tr>
+          <td><code>moveit_core/robot_state/src/robot_state.cpp</code></td>
+          <td>Ports Jacobian partial-derivative computation from <em>jazzy</em> branch.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ── Configuration ─────────────────────────────────────── -->
+  <section id="config">
+    <h2>Configuration Reference</h2>
+
+    <p>
+      All control parameters, task redundancy masks, and objective weights are set via
+      <code>moveit_servo::RRMCConfig</code>:
+    </p>
+
+    <pre><code><span class="kw">#include</span> <span class="str">&lt;moveit_servo/pose_tracking_rrmc.h&gt;</span>
+
+<span class="ty">moveit_servo</span>::<span class="ty">RRMCConfig</span> config;
+
+<span class="cm">// ── Global RRMC settings ──────────────────────────────────────</span>
+config.alpha                       = <span class="nm">1.0</span>;    <span class="cm">// null-space injection gain</span>
+config.min_singular_value          = <span class="nm">0.2</span>;    <span class="cm">// ADLS singularity threshold σ_min</span>
+config.max_damping                 = <span class="nm">0.04</span>;   <span class="cm">// ADLS λ²_max</span>
+config.use_ADLS                    = <span class="kw">true</span>;   <span class="cm">// enable adaptive DLS</span>
+config.enable_joint_velocity_clamping = <span class="kw">true</span>;
+config.max_joint_velocity          = <span class="nm">M_PI</span>;  <span class="cm">// rad/s</span>
+
+<span class="cm">// ── Task redundancy (true = dimension is unconstrained / relaxed) ──</span>
+config.redundant_dims.x_translation = <span class="kw">false</span>;
+config.redundant_dims.y_translation = <span class="kw">false</span>;
+config.redundant_dims.z_translation = <span class="kw">false</span>;
+config.redundant_dims.x_rotation    = <span class="kw">false</span>;
+config.redundant_dims.y_rotation    = <span class="kw">false</span>;
+config.redundant_dims.z_rotation    = <span class="kw">false</span>;  <span class="cm">// set true for axis-symmetric</span>
+
+<span class="cm">// ── Secondary objective weights (0 = disabled) ────────────────</span>
+config.manipulability_w            = <span class="nm">0.1</span>;   <span class="cm">// Yoshikawa manipulability</span>
+config.condition_number_w          = <span class="nm">0.1</span>;   <span class="cm">// kinematic isotropy 1/κ</span>
+config.dir_manipulability_w        = <span class="nm">0.0</span>;   <span class="cm">// directional manipulability</span>
+config.joint_limit_w               = <span class="nm">0.2</span>;   <span class="cm">// joint limit avoidance</span>
+config.joint_limit_buffer_fraction = <span class="nm">0.10</span>;  <span class="cm">// outer 10% of range activates barrier</span>
+
+<span class="cm">// Direction vector for directional manipulability (if w &gt; 0)</span>
+config.p = <span class="ty">Eigen</span>::<span class="ty">Vector3d</span>(<span class="nm">0.5</span>, <span class="nm">0.0</span>, <span class="nm">0.3</span>);</code></pre>
+
+    <h3>Parameter Quick Reference</h3>
+
+    <table>
+      <thead>
+        <tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>alpha</code></td><td>double</td><td>1.0</td><td>Global null-space injection gain. Set to 0 to disable.</td></tr>
+        <tr><td><code>min_singular_value</code></td><td>double</td><td>0.2</td><td>ADLS threshold σ<sub>min</sub>. Values below this are damped.</td></tr>
+        <tr><td><code>max_damping</code></td><td>double</td><td>0.04</td><td>Maximum ADLS damping λ²<sub>max</sub>.</td></tr>
+        <tr><td><code>use_ADLS</code></td><td>bool</td><td>true</td><td>Enable/disable Adaptive Damped Least Squares.</td></tr>
+        <tr><td><code>manipulability_w</code></td><td>double</td><td>0.1</td><td>Weight for Yoshikawa manipulability gradient.</td></tr>
+        <tr><td><code>condition_number_w</code></td><td>double</td><td>0.1</td><td>Weight for inverse condition number gradient.</td></tr>
+        <tr><td><code>dir_manipulability_w</code></td><td>double</td><td>0.1</td><td>Weight for directional manipulability gradient.</td></tr>
+        <tr><td><code>joint_limit_w</code></td><td>double</td><td>0.1</td><td>Weight for joint limit avoidance gradient.</td></tr>
+        <tr><td><code>joint_limit_buffer_fraction</code></td><td>double</td><td>0.10</td><td>Fraction of joint range that activates the repulsion barrier.</td></tr>
+        <tr><td><code>redundant_dims.*</code></td><td>bool×6</td><td>false</td><td>Per-axis redundancy mask (x/y/z translation &amp; rotation).</td></tr>
+        <tr><td><code>p</code></td><td>Vector3d</td><td>(0,0,0)</td><td>Direction vector for directional manipulability.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ── Usage ─────────────────────────────────────────────── -->
+  <section id="usage">
+    <h2>Usage Examples</h2>
+
+    <p>
+      Include <code>pose_tracking_rrmc.h</code> and select a control mode via
+      <code>setControlMode()</code>. The default fallback to the original MoveIt&nbsp;2 Servo
+      Cartesian mode is always available.
+    </p>
+
+    <div class="tab-container">
+      <div class="tab-buttons">
+        <button class="tab-btn active" onclick="showTab(event,'tab6dof')">6-DoF Full Tracking</button>
+        <button class="tab-btn" onclick="showTab(event,'tab3dof')">3-DoF Translational</button>
+        <button class="tab-btn" onclick="showTab(event,'tab5dof')">5-DoF Axis-Symmetric</button>
+        <button class="tab-btn" onclick="showTab(event,'tabcart')">Default Cartesian</button>
+      </div>
+
+      <!-- 6-DoF -->
+      <div id="tab6dof" class="tab-panel active">
+        <pre><code><span class="kw">#include</span> <span class="str">&lt;moveit_servo/pose_tracking_rrmc.h&gt;</span>
+
+<span class="cm">// 1. Create tracker</span>
+<span class="kw">auto</span> pose_tracker = std::make_shared&lt;<span class="ty">moveit_servo</span>::<span class="ty">PoseTracking</span>&gt;(
+    node, servo_parameters, planning_scene_monitor);
+
+<span class="cm">// 2. Configure RRMC</span>
+<span class="ty">moveit_servo</span>::<span class="ty">RRMCConfig</span> config;
+config.alpha              = <span class="nm">10.0</span>;
+config.condition_number_w = <span class="nm">0.6</span>;
+config.manipulability_w   = <span class="nm">0.4</span>;
+config.joint_limit_w      = <span class="nm">2.0</span>;
+<span class="cm">// all redundant_dims false → full 6-DoF (m=6, rank-0 null-space on square arm)</span>
+
+<span class="cm">// 3. Apply and move</span>
+pose_tracker-&gt;<span class="fn">setControlMode</span>(<span class="ty">moveit_servo</span>::<span class="ty">PoseTrackingControlMode</span>::JOINT);
+pose_tracker-&gt;<span class="fn">setRRMCConfig</span>(config);
+
+<span class="ty">Eigen</span>::<span class="ty">Vector3d</span> pos_tol(<span class="nm">0.0025</span>, <span class="nm">0.0025</span>, <span class="nm">0.0025</span>);
+<span class="kw">auto</span> status = pose_tracker-&gt;<span class="fn">moveToPose</span>(pos_tol, <span class="nm">0.025</span>, <span class="nm">5.0</span>);</code></pre>
+      </div>
+
+      <!-- 3-DoF -->
+      <div id="tab3dof" class="tab-panel">
+        <pre><code><span class="cm">// Relax all three rotational axes → pure translational tracking (m=3)</span>
+<span class="cm">// Creates rank-3 null-space for full posture optimisation</span>
+config.redundant_dims.x_rotation = <span class="kw">true</span>;
+config.redundant_dims.y_rotation = <span class="kw">true</span>;
+config.redundant_dims.z_rotation = <span class="kw">true</span>;
+
+pose_tracker-&gt;<span class="fn">setRRMCConfig</span>(config);
+pose_tracker-&gt;<span class="fn">setControlMode</span>(<span class="ty">moveit_servo</span>::<span class="ty">PoseTrackingControlMode</span>::JOINT);</code></pre>
+      </div>
+
+      <!-- 5-DoF axis-symmetric -->
+      <div id="tab5dof" class="tab-panel">
+        <pre><code><span class="cm">// Axis-symmetric grasp: relax tool-z rotation (m=5)
+// Use directional manipulability to maximise dexterity along a task direction</span>
+config.dir_manipulability_w     = <span class="nm">0.6</span>;
+config.redundant_dims.z_rotation = <span class="kw">true</span>;   <span class="cm">// only z-rotation is free</span>
+
+config.p = <span class="ty">Eigen</span>::<span class="ty">Vector3d</span>{ x, y, z };  <span class="cm">// desired task direction from command frame</span>
+
+pose_tracker-&gt;<span class="fn">setRRMCConfig</span>(config);
+pose_tracker-&gt;<span class="fn">setControlMode</span>(<span class="ty">moveit_servo</span>::<span class="ty">PoseTrackingControlMode</span>::JOINT);</code></pre>
+      </div>
+
+      <!-- Default Cartesian -->
+      <div id="tabcart" class="tab-panel">
+        <pre><code><span class="cm">// Fall back to stock MoveIt 2 Servo Cartesian mode (no RRMC, no null-space)</span>
+pose_tracker-&gt;<span class="fn">setControlMode</span>(<span class="ty">moveit_servo</span>::<span class="ty">PoseTrackingControlMode</span>::CARTESIAN);</code></pre>
+      </div>
+    </div>
+
+    <h3>Static Collision Threshold Override</h3>
+    <p>
+      Due to ROS&nbsp;2 parameter-server limitations, a helper overrides the collision proximity
+      threshold at runtime without restarting the node:
+    </p>
+    <pre><code>pose_tracker-&gt;<span class="fn">overrideSceneCollisionThreshold</span>(<span class="nm">0.01</span>);  <span class="cm">// metres</span></code></pre>
+  </section>
+
+  <!-- ── Validation ────────────────────────────────────────── -->
+  <section id="validation">
+    <h2>Validation</h2>
+
+    <div class="callout tip">
+      <span class="callout-icon">✅</span>
+      <p>
+        Validated on a <strong>UR7e manipulator</strong> in both simulation and on real hardware
+        under <strong>ROS&nbsp;2 Humble / Ubuntu 22.04</strong>.
+      </p>
+    </div>
+
+    <p>
+      The controller successfully tracked a moving target while simultaneously optimising
+      manipulability, kinematic isotropy, and joint limit avoidance in real time.
+      Near-singular configurations that caused the default <code>humble</code> Cartesian controller
+      to stall were handled gracefully by ADLS damping, maintaining smooth and stable tracking.
+    </p>
+
+    <div class="callout tip">
+      <span class="callout-icon">📈</span>
+      <p>
+        <strong>Challenging-trajectory success:</strong> In the tested set, ADLS-enabled RRMC
+        completed 100% of trajectories. Default MoveIt&nbsp;2 Servo Cartesian control in full
+        6-DoF mode completed 0%, becoming trapped in a singular configuration on every trial.
+      </p>
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <div class="card-icon">🤖</div>
+        <h3>Platform</h3>
+        <p>Universal Robots UR7e · ROS&nbsp;2 Humble · Ubuntu 22.04</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🧪</div>
+        <h3>Sim &amp; Real</h3>
+        <p>Both Rviz mock-simulation and hardware experiments performed.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📊</div>
+        <h3>Key Results</h3>
+        <p>Smooth tracking through near-singular poses; manipulability and joint-limit metrics improved over baseline.</p>
+      </div>
+    </div>
+
+    <h3>Human-guided wandering / tracking trajectory</h3>
+    <p>
+      In simulation, a human hand moves the object around within the UR7e workspace.
+      These videos compare tracking behavior for the following controller configurations.
+    </p>
+
+    <div class="gif-table-wrap">
+      <table class="gif-table">
+        <caption>Human-guided wandering / tracking comparison</caption>
+        <tbody>
+          <tr>
+            <th scope="row">UR7e behavior</th>
+            <td>
+              <a class="gif-link" href="https://drive.google.com/file/d/1H4yat46Z-f_uJpoP8ZqPLpJX6u3TyyVm/preview" target="_blank" rel="noopener noreferrer" title="Open the full-size GIF">
+                <img src="https://lh3.googleusercontent.com/d/1H4yat46Z-f_uJpoP8ZqPLpJX6u3TyyVm" alt="UR7e tracking with inverse condition-number and joint-limit objectives" loading="lazy" aria-describedby="wandering-cn-config" />
+                <!-- <img src="https://lh3.googleusercontent.com/d/1H4yat46Z-f_uJpoP8ZqPLpJX6u3TyyVm" alt="UR7e tracking with pure RRMC and task-space relaxation" loading="lazy" aria-describedby="wandering-cn-config" /> -->
+              </a>
+            </td>
+            <td>
+              <a class="gif-link" href="https://drive.google.com/file/d/1XfdV0YlNwyQa63svTTlqbgyULjJKmLAp/preview" target="_blank" rel="noopener noreferrer" title="Open the full-size GIF">
+                <img src="https://lh3.googleusercontent.com/d/1XfdV0YlNwyQa63svTTlqbgyULjJKmLAp" alt="UR7e tracking with global manipulability, inverse condition-number, and joint-limit objectives" loading="lazy" aria-describedby="wandering-utility-config" />
+              </a>
+            </td>
+            <td>
+              <a class="gif-link" href="https://drive.google.com/file/d/1KXoaGIvbxevqKQpsmXf8mUc3TewqWxqy/preview" target="_blank" rel="noopener noreferrer" title="Open the full-size GIF">
+                <img src="https://lh3.googleusercontent.com/d/1KXoaGIvbxevqKQpsmXf8mUc3TewqWxqy" alt="UR7e tracking with default MoveIt 2 Servo Cartesian control" loading="lazy" aria-describedby="wandering-default-config" />
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Controller configuration</th>
+            <td id="wandering-cn-config">
+              <strong>RRMC with condition number optimization and joint-limit avoidance</strong>
+              <p>Projects the inverse condition number gradient and joint-limit avoidance into the null space.</p>
+              <!-- <strong>Pure RRMC with task-space relaxation</strong>
+              <p>Tracks the active Cartesian task with a reduced Jacobian; relaxed dimensions expose null-space freedom, but no secondary-objective term is injected.</p> -->
+            </td>
+            <td id="wandering-utility-config">
+              <strong>RRMC with full secondary-objective utility</strong>
+              <p>Projects weighted joint-space gradients into the null space to optimize global manipulability and inverse condition number (kinematic isotropy), while avoiding joint limits and maintaining the active task.</p>
+            </td>
+            <td id="wandering-default-config">
+              <strong>Default MoveIt 2 Servo Cartesian mode</strong>
+              <p>Baseline Cartesian-velocity control with all six pose dimensions active; no RRMC null-space term or secondary-objective optimization.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Grasped-object delivery trajectory</h3>
+    <p>
+      In simulation, the UR7e delivers a grasped object along a trajectory to a specified
+      position on the table. The comparison includes the same baseline configurations and
+      an RRMC variant that uses goal-directional manipulability instead of the full utility.
+    </p>
+
+    <div class="gif-table-wrap gif-table-wrap--wide">
+      <table class="gif-table gif-table--wide">
+        <caption>Grasped-object delivery comparison</caption>
+        <tbody>
+          <tr>
+            <th scope="row">UR7e delivery behavior</th>
+            <td>
+              <a class="gif-link" href="https://drive.google.com/file/d/1d6ry-tQvY3FBCeMXUCHOtHVRz5iVgN0E/preview" target="_blank" rel="noopener noreferrer" title="Open the full-size GIF">
+                <img src="https://lh3.googleusercontent.com/d/1d6ry-tQvY3FBCeMXUCHOtHVRz5iVgN0E" alt="UR7e grasped-object delivery with inverse condition-number and joint-limit objectives" loading="lazy" aria-describedby="delivery-cn-config" />
+              </a>
+            </td>
+            <td>
+              <a class="gif-link" href="https://drive.google.com/file/d/1zYh1nR1gE4tmT7LTGtf7bt6rB8HuMckr/preview" target="_blank" rel="noopener noreferrer" title="Open the full-size GIF">
+                <img src="https://lh3.googleusercontent.com/d/1zYh1nR1gE4tmT7LTGtf7bt6rB8HuMckr" alt="UR7e delivery with global manipulability, inverse condition-number, and joint-limit objectives" loading="lazy" aria-describedby="delivery-utility-config" />
+              </a>
+            </td>
+            <td>
+              <a class="gif-link" href="https://drive.google.com/file/d/1D7VWyNbOpM3gFdGTd8aFWdlVm5l1SKH3/preview" target="_blank" rel="noopener noreferrer" title="Open the full-size GIF">
+                <img src="https://lh3.googleusercontent.com/d/1D7VWyNbOpM3gFdGTd8aFWdlVm5l1SKH3" alt="UR7e delivery with goal-directional manipulability and joint-limit avoidance" loading="lazy" aria-describedby="delivery-directional-config" />
+              </a>
+            </td>
+            <td>
+              <a class="gif-link" href="https://drive.google.com/file/d/1xUzeK89tYA9lP8zCZAhw1Cnp_5bAoT68/preview" target="_blank" rel="noopener noreferrer" title="Open the full-size GIF">
+                <img src="https://lh3.googleusercontent.com/d/1xUzeK89tYA9lP8zCZAhw1Cnp_5bAoT68" alt="UR7e grasped-object delivery with default MoveIt 2 Servo Cartesian control" loading="lazy" aria-describedby="delivery-default-config" />
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Controller configuration</th>
+            <td id="delivery-cn-config">
+              <strong>RRMC with condition number optimization and joint-limit avoidance</strong>
+              <p>Projects the inverse condition number gradient and joint-limit avoidance into the null space.</p>
+              <!-- <p>Tracks the active Cartesian task with a reduced Jacobian; relaxed dimensions expose null-space freedom, but no secondary-objective term is injected.</p> -->
+            </td>
+            <td id="delivery-utility-config">
+              <strong>RRMC with full secondary-objective utility</strong>
+              <p>Projects weighted gradients for global manipulability and inverse condition number (kinematic isotropy) into the null space, alongside joint-limit avoidance.</p>
+            </td>
+            <td id="delivery-directional-config">
+              <strong>RRMC with goal-directional manipulability and joint-limit avoidance</strong>
+              <p>Projects the goal-directional manipulability gradient and joint-limit avoidance into the null space; global manipulability and condition-number objectives are not included.</p>
+            </td>
+            <td id="delivery-default-config">
+              <strong>Default MoveIt 2 Servo Cartesian mode</strong>
+              <p>Baseline Cartesian-velocity control with all six pose dimensions active; no RRMC null-space term or secondary-objective optimization.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Trajectory metric plots</h3>
+    <p>
+      Each plot shows metrics evaluated along a trajectory, with the same stacked layout:
+      combined utility (top), translational manipulability (middle), and inverse condition
+      number (bottom). Click a plot to open the full-size file.
+    </p>
+
+    <div class="result-plots">
+      <figure class="result-plot">
+        <figcaption id="plot-default-caption">Default MoveIt 2 Servo Cartesian control</figcaption>
+        <a href="https://drive.google.com/file/d/1_O5-4y3iMRnIPbPEtsGs3RmM_rEkQT5c/preview" target="_blank" rel="noopener noreferrer">
+          <img
+            src="https://lh3.googleusercontent.com/d/1_O5-4y3iMRnIPbPEtsGs3RmM_rEkQT5c"
+            alt="Default MoveIt 2 Servo plot: combined utility, translational manipulability, and inverse condition number."
+            loading="lazy"
+            aria-describedby="plot-default-caption" />
+        </a>
+      </figure>
+
+      <figure class="result-plot">
+        <figcaption id="plot-pure-rrmc-caption">Pure RRMC without secondary-objective optimization</figcaption>
+        <a href="https://drive.google.com/file/d/1vmwlIh1VjX-TitBFlv2ljS2zGKG_IYxp/preview" target="_blank" rel="noopener noreferrer">
+          <img
+            src="https://lh3.googleusercontent.com/d/1vmwlIh1VjX-TitBFlv2ljS2zGKG_IYxp"
+            alt="Pure RRMC plot: combined utility, translational manipulability, and inverse condition number."
+            loading="lazy"
+            aria-describedby="plot-pure-rrmc-caption" />
+        </a>
+      </figure>
+
+      <figure class="result-plot">
+        <figcaption id="plot-full-utility-caption">RRMC with full utility-objective optimization</figcaption>
+        <a href="https://drive.google.com/file/d/1snqYTZRUhxxxLdZoszJv9eIi9YmFXSSU/preview" target="_blank" rel="noopener noreferrer">
+          <img
+            src="https://lh3.googleusercontent.com/d/1snqYTZRUhxxxLdZoszJv9eIi9YmFXSSU"
+            alt="Full-utility RRMC plot: combined utility, translational manipulability, and inverse condition number."
+            loading="lazy"
+            aria-describedby="plot-full-utility-caption" />
+        </a>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ── Future Work ────────────────────────────────────────── -->
+  <section id="future">
+    <h2>Future Work</h2>
+
+    <div class="callout warn">
+      <span class="callout-icon">🔭</span>
+      <p>
+        These extensions are planned but not yet implemented. Contributions welcome.
+      </p>
+    </div>
+
+    <ul style="padding-left:1.4rem; color:#cdd9e5; line-height:2;">
+      <li>
+        <strong>Dynamic collision avoidance</strong> — extend secondary objectives using the
+        integrated FCL library in MoveIt&nbsp;2 to obtain normalised closest-point vectors,
+        nearest-point coordinates, and per-link distance maps in real time.
+      </li>
+      <li>
+        <strong>7-DoF redundant manipulators</strong> — remove the hardcoded 6-DoF constraint
+        to unlock structural null-space on a 7-DoF arm independently of task redundancy.
+      </li>
+      <li>
+        <strong>Runtime weight tuning</strong> — expose objective weights as ROS&nbsp;2 dynamic
+        parameters for operator-in-the-loop adjustment without node restart.
+      </li>
+      <li>
+        <strong>Composite multi-task priorities</strong> — hierarchical task stacking via
+        augmented Jacobians for conflicting secondary objectives.
+      </li>
+    </ul>
+  </section>
+
+</main>
+
+<!-- ══════════════════════════════════════════════════════════════
+     FOOTER
+══════════════════════════════════════════════════════════════════ -->
+<footer>
+  <p>
+    Nadezhda Varzonova &nbsp;·&nbsp;
+    Branch
+    <a href="https://github.com/Incomprehensible/moveit2/tree/humble_optim_rrmc_dls" target="_blank">humble_optim_rrmc_dls</a>
+    &nbsp;·&nbsp;
+    Based on <a href="https://github.com/ros-planning/moveit2" target="_blank">MoveIt&nbsp;2</a>
+    (BSD&nbsp;License)
+  </p>
+</footer>
+
+<!-- ══════════════════════════════════════════════════════════════
+     TAB SCRIPT
+══════════════════════════════════════════════════════════════════ -->
+<script>
+  function showTab(evt, tabId) {
+    // hide all panels
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    // show target
+    document.getElementById(tabId).classList.add('active');
+    evt.target.classList.add('active');
+  }
+</script>
+
+</body>
+</html>

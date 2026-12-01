@@ -1,0 +1,8 @@
+# GitHub Pages configuration
+# Using plain HTML — no Jekyll theme needed.
+# GitHub Pages will serve docs/index.html directly.
+
+exclude:
+  - "*.md"
+  - Gemfile
+  - Gemfile.lock

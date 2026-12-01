@@ -63,3 +63,5 @@ qtcreator-*
 
 _build
 _autosummary
+
+*copy.*
